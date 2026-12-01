@@ -39,7 +39,8 @@ jobs:
     runs-on: ubuntu-latest
     # steps: os passos do job, em ordem. Se um passo falha, o job para ali.
     steps:
-      # uses: usa uma ACTION pronta, publicada no GitHub (@v7 = versão major).
+      # uses: usa uma ACTION pronta, publicada no GitHub. Fica fixada pelo SHA do
+      # commit (um SHA não pode ser movido, uma tag pode); a versão fica no comentário.
       # checkout: baixa o código do repositório, no commit do push, para o runner.
       # Sem ele a máquina começa vazia e nenhum comando acha os arquivos.
       - name: Baixar código
@@ -123,15 +124,15 @@ jobs:
 
   # ===========================================================================
   # LAB BUILD + TRIVY + RELEASE (Integração DevOps, aula prática)
-  # Fluxo completo:  lint ---> test ---> build ---> imagem
-  #                                                 (Build -> Trivy -> Release)
+  # Fluxo completo:  lint ---> test ---> build ---> release
+  #                                                  (Build -> Trivy -> Release)
   # ---------------------------------------------------------------------------
   # Por que um job só, com vários steps? Jobs rodam em runners diferentes e
   # não compartilham a imagem local. No MESMO job, a imagem construída fica no
   # Docker do runner: o Trivy analisa e o push envia EXATAMENTE a mesma
   # referência (mesmo nome:tag), sem reconstruir nada depois do scan.
   # ===========================================================================
-  imagem:
+  release:
     # needs: só começa se a CI anterior inteira (lint -> test -> build) passar.
     needs: build
     runs-on: ubuntu-latest
