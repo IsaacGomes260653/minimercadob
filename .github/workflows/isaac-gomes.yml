@@ -141,11 +141,14 @@ jobs:
       - name: Baixar código
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      # Define UMA vez a referência usada por Build, Trivy e Release.
-      # Formato: USUARIO/devops-market:<branch>-<sha7>
-      #   ex.: usuario/devops-market:feature-47-testes-nome-cliente-a1b2c3d
+      # Define UMA vez as referências usadas por Build, Trivy e Release.
+      # Repositório de imagens: USUARIO/minimercado (roteiro da avaliação, seção 5).
+      #   IMAGE        = USUARIO/minimercado:<branch>-<sha7>  (rastreável)
+      #     ex.: usuario/minimercado:feature-filtro-categoria-a1b2c3d
+      #   IMAGE_LATEST = USUARIO/minimercado:latest  (referência fixa do Render)
       # A "/" da branch vira "-" (tag Docker não aceita "/"). O sha7 liga a
-      # imagem ao commit que a gerou. Não usamos "latest" (não é rastreável).
+      # imagem ao commit que a gerou. A latest sozinha não é rastreável: ela
+      # muda a cada publicação. Por isso as duas tags apontam para a MESMA imagem.
       - name: Definir referência da imagem
         env:
           # Variable (valor público): vars.NOME. Não é segredo.
@@ -156,9 +159,11 @@ jobs:
             exit 1
           fi
           BRANCH="${GITHUB_REF_NAME//\//-}"
-          IMAGE="${DOCKERHUB_USERNAME}/devops-market:${BRANCH}-${GITHUB_SHA::7}"
+          REPO="${DOCKERHUB_USERNAME}/minimercado"
+          IMAGE="${REPO}:${BRANCH}-${GITHUB_SHA::7}"
           echo "IMAGE=${IMAGE}" >> "$GITHUB_ENV"
-          echo "Referência da imagem: ${IMAGE}"
+          echo "IMAGE_LATEST=${REPO}:latest" >> "$GITHUB_ENV"
+          echo "Referência da imagem: ${IMAGE} (e ${REPO}:latest)"
 
       # BUILD: só constrói a imagem no runner. NÃO publica nada.
       #   -f Dockerfile = caminho do Dockerfile (está na raiz do projeto)
@@ -218,21 +223,29 @@ jobs:
       # RELEASE: login + push, só quando TUDO abaixo é verdadeiro:
       #   success()                -> Build e Trivy passaram (gate aprovou)
       #   event_name == 'push'     -> evento confiável (PR nunca publica)
-      #   ref == branch do aluno   -> só a branch autorizada publica
+      #   ref em feature/** ou fix/** -> só branches de mudança publicam
       #   repository_owner         -> só no meu fork, onde estão MEUS secrets
       - name: Autenticar no Docker Hub
-        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/feature/47-testes-nome-cliente' && github.repository_owner == 'IsaacGomes260653' }}
+        if: ${{ success() && github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/fix/')) && github.repository_owner == 'IsaacGomes260653' }}
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           # Usuário vem de Variable; token vem de Secret (nunca no código).
           username: ${{ vars.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
-      # Publica a MESMA referência que o Trivy aprovou (nenhum rebuild).
-      # O digest impresso no fim identifica o conteúdo publicado.
-      - name: Publicar no Docker Hub
-        if: ${{ success() && github.event_name == 'push' && github.ref == 'refs/heads/feature/47-testes-nome-cliente' && github.repository_owner == 'IsaacGomes260653' }}
+      # Publica a MESMA imagem que o Trivy aprovou (nenhum rebuild), com duas tags:
+      #   1. a rastreável (<branch>-<sha7>);
+      #   2. a latest, que o Render usa. "docker tag" só dá mais um nome à
+      #      imagem no runner; é o "docker push" que a envia ao Docker Hub.
+      # Os dois pushes devem mostrar o MESMO digest (mesmo conteúdo).
+      - name: Publicar no Docker Hub (tag rastreável e latest)
+        if: ${{ success() && github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/fix/')) && github.repository_owner == 'IsaacGomes260653' }}
         run: |
           docker push "$IMAGE"
           echo "Publicado: ${IMAGE}"
-          echo "Digest: $(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE")"
+
+          docker tag "$IMAGE" "$IMAGE_LATEST"
+          docker push "$IMAGE_LATEST"
+          echo "Publicado: ${IMAGE_LATEST}"
+
+          echo "Digests: $(docker inspect --format '{{join .RepoDigests " "}}' "$IMAGE")"
