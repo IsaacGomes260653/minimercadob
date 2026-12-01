@@ -165,11 +165,18 @@ jobs:
       #   -t $IMAGE     = nome:tag da imagem construída
       #   .             = contexto do build (raiz; o .dockerignore filtra)
       # As labels OCI gravam na imagem o commit e o repositório de origem.
+      # Os --build-arg viram ENV COMMIT_SHA e APP_VERSION no Dockerfile: o
+      # /api/health passa a mostrar o commit real em vez de "local".
+      # A versão vem do pyproject.toml (campo project.version).
       - name: Build da imagem Docker
         run: |
+          APP_VERSION="$(python3 -c "import tomllib; print(tomllib.load(open('pyproject.toml', 'rb'))['project']['version'])")"
+          echo "Versão da aplicação: ${APP_VERSION} | commit: ${GITHUB_SHA}"
           docker build \
             -f Dockerfile \
             -t "$IMAGE" \
+            --build-arg "COMMIT_SHA=${GITHUB_SHA}" \
+            --build-arg "APP_VERSION=${APP_VERSION}" \
             --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
             --label "org.opencontainers.image.source=${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}" \
             .

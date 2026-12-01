@@ -23,5 +23,12 @@ COPY . .
 
 RUN mkdir -p data
 
+# Revisão gravada na imagem pela pipeline (--build-arg); o /api/health devolve
+# esses valores. Sem build-arg (build local), ficam "local" e "1.0.0".
+ARG COMMIT_SHA=local
+ARG APP_VERSION=1.0.0
+ENV COMMIT_SHA=${COMMIT_SHA} \
+    APP_VERSION=${APP_VERSION}
+
 EXPOSE 3000
 CMD ["sh", "-c", "python tasks.py db-seed && python -m app.core.server"]
