@@ -9,9 +9,10 @@ RUN python -m compileall -q app scripts tasks.py
 
 FROM python:3.12-slim
 
-# CVE-2026-85091: a base ainda traz o zlib1g vulnerável; aplica a correção do Debian
+# CVE-2026-85091 (zlib1g) e CVE-2026-124851 (libzstd1): a base ainda traz as
+# versões vulneráveis; aplica as correções do Debian
 RUN apt-get update \
- && apt-get install -y --no-install-recommends --only-upgrade zlib1g \
+ && apt-get install -y --no-install-recommends --only-upgrade zlib1g libzstd1 \
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
