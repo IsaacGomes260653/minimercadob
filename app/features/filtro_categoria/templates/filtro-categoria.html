@@ -8,7 +8,7 @@
       <p>{{ produtos|length }} produto(s) nesta categoria. <a href="{{ url_for('filtro_categoria.page') }}">Ver todas</a></p>
     {% else %}
       <h2>Todas as categorias</h2>
-      <p>Escolha uma categoria para ver só os produtos dela.</p>
+      <p>{{ categorias|length }} categoria(s) e {{ produtos|length }} produto(s) no catálogo. Escolha uma categoria para ver só os produtos dela.</p>
     {% endif %}
   </div>
   <div class="toolbar">
