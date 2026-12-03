@@ -250,3 +250,61 @@ jobs:
           echo "Publicado: ${IMAGE_LATEST}"
 
           echo "Digests: $(docker inspect --format '{{join .RepoDigests " "}}' "$IMAGE")"
+
+  # ===========================================================================
+  # DEPLOY NO RENDER (Etapa 3) - Refs #1
+  # Fluxo completo:  lint ---> test ---> build ---> release ---> deploy
+  # ---------------------------------------------------------------------------
+  # O Render usa a imagem docker.io/isaacgmoraes/minimercado:latest (Existing
+  # Image). O release acabou de publicar a latest nova; este job:
+  #   1. chama o Deploy Hook (o Render baixa a latest e sobe de novo);
+  #   2. consulta o /api/health até o campo "commit" ser o SHA deste push.
+  # HTTP 200 não basta: a versão ANTIGA também responde 200 enquanto o deploy
+  # novo não termina. Só o commit igual prova que a imagem nova está no ar.
+  # ===========================================================================
+  deploy:
+    # needs: só roda se o release (Build -> Trivy -> Release) passar.
+    needs: release
+    # Mesma condição dos steps de publicação do release: só push em
+    # feature/** ou fix/**, no meu fork. Fora disso não há imagem nova
+    # publicada, então não há o que implantar (o job fica "skipped").
+    if: ${{ success() && github.event_name == 'push' && (startsWith(github.ref, 'refs/heads/feature/') || startsWith(github.ref, 'refs/heads/fix/')) && github.repository_owner == 'IsaacGomes260653' }}
+    runs-on: ubuntu-latest
+    steps:
+      # O Deploy Hook é uma URL secreta (Secret): quem a tem dispara deploys.
+      # O GitHub mascara o valor no log (aparece como ***).
+      #   --fail        = HTTP de erro (4xx/5xx) faz o curl sair com erro
+      #   --silent      = sem barra de progresso
+      #   --show-error  = mas mostra a mensagem se der erro
+      - name: Disparar deploy no Render (Deploy Hook)
+        run: curl --fail --silent --show-error "${{ secrets.RENDER_DEPLOY_HOOK_URL }}"
+
+      # HEALTH CHECK: até 24 tentativas, de 10 em 10 segundos (cerca de 4 min).
+      # Passa só quando o "commit" do /api/health for igual ao github.sha.
+      # Erro de rede ou JSON inválido durante a troca de versão conta como
+      # "ainda não" e tenta de novo. Esgotou as tentativas: o job FALHA.
+      - name: Health check (commit do /api/health = commit do push)
+        env:
+          # Variable (valor público): URL base do serviço no Render.
+          APP_URL: ${{ vars.RENDER_APP_URL }}
+          EXPECTED_SHA: ${{ github.sha }}
+        run: |
+          if [ -z "$APP_URL" ]; then
+            echo "::error::Variable RENDER_APP_URL não cadastrada no repositório."
+            exit 1
+          fi
+          HEALTH_URL="${APP_URL%/}/api/health"
+          echo "Esperando o commit ${EXPECTED_SHA} em ${HEALTH_URL}"
+          for TENTATIVA in $(seq 1 24); do
+            RESPOSTA="$(curl --silent --show-error --max-time 10 "$HEALTH_URL" || true)"
+            COMMIT="$(echo "$RESPOSTA" | jq -r '.commit // empty' 2>/dev/null || true)"
+            echo "Tentativa ${TENTATIVA}/24: commit no ar = ${COMMIT:-<sem resposta>}"
+            if [ "$COMMIT" = "$EXPECTED_SHA" ]; then
+              echo "Deploy confirmado. Resposta do /api/health:"
+              echo "$RESPOSTA" | jq .
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::O /api/health não mostrou o commit ${EXPECTED_SHA} após 24 tentativas."
+          exit 1
