@@ -1,0 +1,46 @@
+{% extends "base.html" %}
+
+{% block content %}
+<section class="page-title">
+  <div>
+    {% if categoria_pedida %}
+      <h2>Categoria: {{ categoria_atual or categoria_pedida }}</h2>
+      <p>{{ produtos|length }} produto(s) nesta categoria. <a href="{{ url_for('filtro_categoria.page') }}">Ver todas</a></p>
+    {% else %}
+      <h2>Todas as categorias</h2>
+      <p>{{ categorias|length }} categoria(s) e {{ produtos|length }} produto(s) no catálogo. Escolha uma categoria para ver só os produtos dela.</p>
+    {% endif %}
+  </div>
+  <div class="toolbar">
+    {% include "filtro-categoria-toolbar.html" %}
+  </div>
+</section>
+
+{% if not produtos %}
+  <article class="panel">
+    <p>Nenhum produto encontrado na categoria "{{ categoria_pedida }}".</p>
+    <a class="button-link" href="{{ url_for('web.catalog') }}">Ver catálogo</a>
+  </article>
+{% else %}
+  <section class="product-grid">
+    {% for product in produtos %}
+      <article class="card">
+        <div class="card-head">
+          <div>
+            <h3>{{ product.name }}</h3>
+            <p>{{ product.description }}</p>
+          </div>
+          {% if product.promotional %}
+            <span class="badge">Promo</span>
+          {% endif %}
+        </div>
+        <p class="price">{{ product.price|brl }}</p>
+        <p class="muted">Categoria: {{ product.category }} | Estoque: {{ product.stock }}</p>
+        <form method="post" action="{{ url_for('web.add_to_cart', product_id=product.id) }}">
+          <button type="submit" {% if product.stock <= 0 %}disabled{% endif %}>Adicionar ao carrinho</button>
+        </form>
+      </article>
+    {% endfor %}
+  </section>
+{% endif %}
+{% endblock %}
